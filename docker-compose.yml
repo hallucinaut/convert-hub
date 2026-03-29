@@ -1,0 +1,71 @@
+version: '3.8'
+
+services:
+  # Backend API
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    container_name: convert-hub-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=development
+      - DEBUG=true
+      - DATABASE_URL=sqlite:///./convert_hub.db
+      - SECRET_KEY=${SECRET_KEY:-change_this_to_a_secure_random_string}
+      - REFRESH_SECRET_KEY=${REFRESH_SECRET_KEY:-change_this_to_a_different_secure_random_string}
+      - CORS_ORIGINS=*
+      - MAX_FILE_SIZE=104857600
+      - MAX_LOGIN_ATTEMPTS=5
+      - LOCKOUT_DURATION=30
+      - AUDIT_LOG_ENABLED=false
+    volumes:
+      - ./backend:/app/backend
+      - ./output:/var/output/convert-hub
+      - ./tmp:/var/tmp/convert-hub
+    depends_on:
+      - db
+    networks:
+      - convert-hub-network
+
+  # Database (SQLite for dev, PostgreSQL for prod)
+  db:
+    image: postgres:15-alpine
+    container_name: convert-hub-db
+    environment:
+      - POSTGRES_DB=convert_hub
+      - POSTGRES_USER=convert_user
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-change_this_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - convert-hub-network
+
+  # Frontend (static files served by backend)
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+    container_name: convert-hub-frontend
+    depends_on:
+      - backend
+    networks:
+      - convert-hub-network
+
+  # ClamAV for malware scanning (optional)
+  clamav:
+    image: clamav/clamav:latest
+    container_name: convert-hub-clamav
+    volumes:
+      - ./output:/var/output/convert-hub
+    networks:
+      - convert-hub-network
+    restart: unless-stopped
+
+networks:
+  convert-hub-network:
+    driver: bridge
+
+volumes:
+  postgres_data:

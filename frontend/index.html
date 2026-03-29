@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Convert-Hub</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 2rem;
+      background: #f5f5f5;
+    }
+    h1 { color: #333; margin-bottom: 0.5rem; }
+    p { color: #666; }
+    .drop-zone {
+      border: 2px dashed #ccc;
+      padding: 3rem 2rem;
+      text-align: center;
+      margin-bottom: 1.5rem;
+      border-radius: 12px;
+      background: white;
+      transition: all 0.3s ease;
+    }
+    .drop-zone.dragover {
+      border-color: #0066ff;
+      background: #e6f0ff;
+    }
+    input[type=file] { display: none; }
+    .btn {
+      background: #0066ff;
+      color: white;
+      padding: 0.75rem 1.5rem;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 1rem;
+      transition: background 0.2s;
+    }
+    .btn:hover { background: #004fcc; }
+    .btn:disabled { background: #ccc; cursor: not-allowed; }
+    #preview { margin-top: 1.5rem; text-align: center; }
+    .error { color: #dc3545; }
+    .success { color: #28a745; }
+    .app-card {
+      border: 1px solid #e0e0e0;
+      padding: 1.25rem;
+      margin-bottom: 1rem;
+      border-radius: 8px;
+      background: white;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+    }
+    .app-card h3 { margin: 0 0 0.5rem 0; color: #333; }
+    .app-card p { margin: 0.25rem 0; color: #666; }
+    .install-btn {
+      background: #28a745;
+      margin-top: 0.75rem;
+      padding: 0.5rem 1rem;
+      font-size: 0.9rem;
+    }
+    .install-btn:hover { background: #218838; }
+    .auth-form {
+      background: white;
+      padding: 2rem;
+      border-radius: 8px;
+      margin-bottom: 1.5rem;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    .auth-form input {
+      width: 100%;
+      padding: 0.75rem;
+      margin-bottom: 1rem;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      font-size: 1rem;
+    }
+    .auth-form .btn {
+      width: 100%;
+    }
+    .auth-links { text-align: center; margin-top: 1rem; }
+    .auth-links a { color: #0066ff; text-decoration: none; }
+    .auth-links a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <h1>Convert-Hub</h1>
+  <p>Upload a file and convert it to another format.</p>
+
+  <div id="authSection"></div>
+
+  <div class="drop-zone" id="dropZone">
+    <p>Drag & drop or click to select a file</p>
+    <input type="file" id="fileInput" multiple />
+    <label class="btn" for="fileInput">Select Files</label>
+  </div>
+
+  <div id="preview"></div>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>Marketplace</h2>
+  <p>Browse available conversion apps:</p>
+  <div id="appsContainer"></div>
+
+  <script>
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const preview = document.getElementById('preview');
+    const appsContainer = document.getElementById('appsContainer');
+    const authSection = document.getElementById('authSection');
+
+    // ---------- Authentication Handling ----------
+    let accessToken = localStorage.getItem('access_token');
+    let currentUser = null;
+
+    async function checkAuth() {
+      if (!accessToken) {
+        showAuthForm();
+        return;
+      }
+      try {
+        const resp = await fetch('/me', {
+          headers: { 'Authorization': 'Bearer ' + accessToken }
+        });
+        if (resp.ok) {
+          currentUser = await resp.json();
+          showLoggedIn();
+        } else {
+          localStorage.removeItem('access_token');
+          accessToken = null;
+          showAuthForm();
+        }
+      } catch (err) {
+        console.error('Auth check failed:', err);
+        showAuthForm();
+      }
+    }
+
+    function showAuthForm() {
+      authSection.innerHTML = `
+        <div class="auth-form">
+          <h3>Login</h3>
+          <input type="email" id="email" placeholder="Email" />
+          <input type="password" id="password" placeholder="Password" />
+          <button class="btn" onclick="login()">Login</button>
+          <div class="auth-links">
+            <a href="#" onclick="showRegister()">Don't have an account? Register</a>
+          </div>
+        </div>
+      `;
+    }
+
+    function showRegister() {
+      authSection.innerHTML = `
+        <div class="auth-form">
+          <h3>Register</h3>
+          <input type="email" id="email" placeholder="Email" />
+          <input type="password" id="password" placeholder="Password (min 12 chars, with numbers and special chars)" />
+          <button class="btn" onclick="register()">Register</button>
+          <div class="auth-links">
+            <a href="#" onclick="showAuthForm()">Already have an account? Login</a>
+          </div>
+        </div>
+      `;
+    }
+
+    async function login() {
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+      
+      const formData = new URLSearchParams();
+      formData.append('username', email);
+      formData.append('password', password);
+
+      try {
+        const resp = await fetch('/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: formData
+        });
+        
+        if (resp.ok) {
+          const data = await resp.json();
+          accessToken = data.access_token;
+          if (data.refresh_token) {
+            localStorage.setItem('refresh_token', data.refresh_token);
+          }
+          localStorage.setItem('access_token', accessToken);
+          await checkAuth();
+        } else {
+          const error = await resp.json();
+          alert('Login failed: ' + (error.detail || 'Unknown error'));
+        }
+      } catch (err) {
+        alert('Login failed: ' + err.message);
+      }
+    }
+
+    async function register() {
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+      
+      const formData = new URLSearchParams();
+      formData.append('email', email);
+      formData.append('password', password);
+
+      try {
+        const resp = await fetch('/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: formData
+        });
+        
+        if (resp.ok) {
+          const data = await resp.json();
+          alert('Registration successful! Please login.');
+          showAuthForm();
+        } else {
+          const error = await resp.json();
+          alert('Registration failed: ' + (error.detail || 'Unknown error'));
+        }
+      } catch (err) {
+        alert('Registration failed: ' + err.message);
+      }
+    }
+
+    function showLoggedIn() {
+      // Escape HTML to prevent XSS
+      const safeEmail = currentUser.email.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
+      
+      authSection.innerHTML = `
+        <div style="background: white; padding: 1rem; border-radius: 8px; margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: center;">
+          <span>Welcome, <strong>${safeEmail}</strong></span>
+          <button class="btn" onclick="logout()" style="background: #dc3545; padding: 0.5rem 1rem; font-size: 0.9rem;">Logout</button>
+        </div>
+      `;
+    }
+
+    async function logout() {
+      try {
+        const refreshToken = localStorage.getItem('refresh_token');
+        await fetch('/logout', {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + accessToken },
+          body: new URLSearchParams({ refresh_token: refreshToken || '' })
+        });
+      } catch (err) {
+        console.error('Logout failed:', err);
+      }
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
+      accessToken = null;
+      currentUser = null;
+      showAuthForm();
+    }
+
+    // ---------- File upload handling ----------
+    dropZone.addEventListener('dragover', e => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+    dropZone.addEventListener('dragleave', e => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+    });
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      const files = Array.from(e.dataTransfer.files);
+      fileInput.files = files;
+      handleFiles({target: fileInput});
+    });
+    fileInput.addEventListener('change', handleFiles);
+
+    async function handleFiles(event) {
+      const files = Array.from(event.target.files);
+      if (!files.length) return;
+      
+      if (!accessToken) {
+        preview.innerHTML = '<p class="error">Please login first</p>';
+        return;
+      }
+      
+      preview.innerHTML = '<p>Processing...</p>';
+      const form = new FormData();
+      files.forEach(f => form.append('files', f));
+
+      try {
+        const resp = await fetch('/convert', {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + accessToken },
+          body: form
+        });
+        
+        if (resp.ok) {
+          const data = await resp.json();
+          const downloadLink = data.results[0].output_path;
+          preview.innerHTML = `<p class="success">Conversion successful! <a href="/download/${downloadLink}" download>Download your file</a></p>`;
+        } else {
+          const error = await resp.json();
+          preview.innerHTML = `<p class="error">Error: ${error.detail || 'Conversion failed'}</p>`;
+        }
+      } catch (err) {
+        preview.innerHTML = `<p class="error">Error: ${err.message}</p>`;
+      }
+    }
+
+    // ---------- Marketplace loading ----------
+    async function loadMarketplace() {
+      try {
+        const resp = await fetch('/marketplace/apps');
+        const manifest = await resp.json();
+        
+        if (!manifest.apps || manifest.apps.length === 0) {
+          appsContainer.innerHTML = '<p>No apps available.</p>';
+          return;
+        }
+        
+        manifest.apps.forEach(app => {
+          const card = document.createElement('div');
+          card.className = 'app-card';
+          card.innerHTML = `
+            <h3>${app.name}</h3>
+            <p>${app.description}</p>
+            <p><strong>Price:</strong> $${app.price} per conversion</p>
+            <button class="install-btn" data-app-id="${app.id}">Install</button>
+          `;
+          appsContainer.appendChild(card);
+        });
+        
+        // Attach install handlers
+        document.querySelectorAll('.install-btn').forEach(btn => {
+          btn.addEventListener('click', async (e) => {
+            const appId = e.target.dataset.appId;
+            if (!accessToken) {
+              alert('Please login first');
+              return;
+            }
+            
+            try {
+              const installResp = await fetch('/marketplace/install', {
+                method: 'POST',
+                headers: {
+                  'Authorization': 'Bearer ' + accessToken,
+                  'Content-Type': 'application/x-www-form-urlencoded'
+                },
+                body: new URLSearchParams({ app_id: appId })
+              });
+              
+              const result = await installResp.json();
+              alert(result.msg || 'Installation completed');
+            } catch (err) {
+              alert('Installation failed: ' + err.message);
+            }
+          });
+        });
+      } catch (err) {
+        console.error('Failed to load marketplace', err);
+        appsContainer.innerHTML = '<p>Failed to load marketplace.</p>';
+      }
+    }
+
+    // Initialize app
+    document.addEventListener('DOMContentLoaded', () => {
+      checkAuth();
+      loadMarketplace();
+    });
+  </script>
+</body>
+</html>

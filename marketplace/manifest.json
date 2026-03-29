@@ -1,0 +1,43 @@
+{
+  "apps": [
+    {
+      "id": "pdf-to-docx",
+      "name": "PDF to DOCX",
+      "description": "Convert PDF files to editable DOCX documents.",
+      "author": "Community",
+      "price": "0.10",
+      "icon": "/static/icons/pdf-to-docx.png",
+      "endpoint": "/convert/pdf-to-docx",
+      "documentation": "/documentation/apps/pdf-to-docx.md",
+      "install_commands": [
+        "git clone https://github.com/yourname/pdf-to-docx-converter.git marketplace/apps/pdf-to-docx"
+      ]
+    },
+    {
+      "id": "csv-to-excel",
+      "name": "CSV to Excel",
+      "description": "Convert CSV data to Excel spreadsheets.",
+      "author": "Community",
+      "price": "0.05",
+      "icon": "/static/icons/csv-to-excel.png",
+      "endpoint": "/convert/csv-to-excel",
+      "documentation": "/documentation/apps/csv-to-excel.md",
+      "install_commands": [
+        "git clone https://github.com/yourname/csv-to-excel-converter.git marketplace/apps/csv-to-excel"
+      ]
+    },
+    {
+      "id": "mp4-to-gif",
+      "name": "MP4 to GIF",
+      "description": "Convert MP4 videos to GIF animations.",
+      "author": "Community",
+      "price": "0.08",
+      "icon": "/static/icons/mp4-to-gif.png",
+      "endpoint": "/convert/mp4-to-gif",
+      "documentation": "/documentation/apps/mp4-to-gif.md",
+      "install_commands": [
+        "git clone https://github.com/yourname/mp4-to-gif-converter.git marketplace/apps/mp4-to-gif"
+      ]
+    }
+  ]
+}
